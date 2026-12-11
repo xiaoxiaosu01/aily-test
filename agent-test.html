@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>智能体匿名渠道测试</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#fff;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+  iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff}
+  #pill{position:fixed;top:8px;right:8px;z-index:120;background:rgba(20,22,26,.86);color:#fff;
+    font:12px/1 ui-monospace,Menlo,Consolas,monospace;padding:7px 9px;border-radius:999px;
+    box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer;user-select:none}
+  #pill.ok{background:rgba(22,120,66,.95)}
+  #pill.bad{background:rgba(170,40,40,.95)}
+  #hud{position:fixed;top:0;left:0;right:0;z-index:130;background:rgba(16,18,22,.95);color:#e8eaef;
+    font:12px/1.75 ui-monospace,Menlo,Consolas,monospace;padding:10px 12px 12px;display:none}
+  #hud.show{display:block}
+  #hud b{color:#fff;font-size:13px}
+  #hud .k{color:#8ab4ff}
+  #hud .ok{color:#5ddc8a}
+  #hud .bad{color:#ff8080}
+  #hud .muted{color:#9aa3b2}
+  #hud .ua{color:#9aa3b2;word-break:break-all;max-height:4.8em;overflow:hidden}
+  #hud button{background:#2a2f38;color:#dfe3ea;border:0;border-radius:6px;padding:5px 10px;
+    font:12px/1 inherit;margin-right:8px}
+</style>
+</head>
+<body>
+<iframe id="f" allow="microphone; clipboard-write; camera" allowfullscreen></iframe>
+<div id="pill" hidden>…</div>
+<div id="hud">
+  <div><b>智能体 · 强制匿名渠道 测试</b></div>
+  <div id="l1" class="muted">初始化…</div>
+  <div id="l2"></div>
+  <div id="l3"></div>
+  <div id="l4"></div>
+  <div id="l5" class="ua"></div>
+  <div style="margin-top:8px">
+    <button id="btnCopy">复制 iframe 地址</button>
+    <button id="btnHide">隐藏面板</button>
+  </div>
+</div>
+<script>
+(function () {
+  var qs = new URLSearchParams(location.search);
+  var TOKEN = qs.get('token') || 'wsk_5vn0k711MTuFja0cQffnCo';
+  var CT = qs.get('ct') || 'MIAODA_ANONYMOUS_CUI_SDK';
+
+  var u = new URL('https://aily.feishu.cn/custom_agent/cui');
+  u.searchParams.set('channelToken', TOKEN);
+  u.searchParams.set('__parentOrigin', location.origin);
+  u.searchParams.set('channelType', CT);
+  var SRC = u.toString();
+
+  var f = document.getElementById('f');
+  var pill = document.getElementById('pill');
+  var hud = document.getElementById('hud');
+  var l1 = document.getElementById('l1'), l2 = document.getElementById('l2'),
+      l3 = document.getElementById('l3'), l4 = document.getElementById('l4'),
+      l5 = document.getElementById('l5');
+
+  var loads = 0, ready = false, msgs = 0, t0 = Date.now();
+
+  pill.hidden = false;
+  pill.textContent = '…';
+  pill.addEventListener('click', function () { hud.classList.toggle('show'); });
+  document.getElementById('btnHide').addEventListener('click', function () { hud.classList.remove('show'); });
+  document.getElementById('btnCopy').addEventListener('click', function () {
+    var ta = document.createElement('textarea');
+    ta.value = SRC; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); this.textContent = '已复制'; } catch (e) {}
+    document.body.removeChild(ta);
+  });
+
+  f.src = SRC;
+  f.addEventListener('load', function () { loads++; paint(); });
+
+  window.addEventListener('message', function (e) {
+    if (!/feishu\.cn$/.test(String(e.origin).replace(/^https?:\/\//, ''))) return;
+    msgs++; if (!ready) ready = true;
+    paint();
+  });
+
+  function paint() {
+    var s = Math.round((Date.now() - t0) / 1000);
+    if (ready) { pill.className = 'ok'; pill.textContent = loads + '× ✓'; }
+    else if (loads >= 3) { pill.className = 'bad'; pill.textContent = loads + '× !'; }
+    else { pill.className = ''; pill.textContent = loads + '× …'; }
+
+    l1.innerHTML = '已等待 <span class="k">' + s + 's</span> · 加载 <span class="k">' + loads + '</span> 次 · 握手消息 <span class="k">' + msgs + '</span> 条';
+    l2.innerHTML = '握手状态：' + (ready ? '<span class="ok">已建立</span>' : '<span class="bad">未建立</span>');
+    l3.textContent = (!ready && loads >= 3) ? '⚠ 加载次数在涨但没有握手 —— 仍在循环' : '';
+    l4.innerHTML = '<span class="muted">channelType:</span> ' + CT;
+    if (!l5.textContent) l5.textContent = 'UA: ' + navigator.userAgent;
+  }
+
+  setInterval(paint, 1000);
+  paint();
+})();
+</script>
+</body>
+</html>
