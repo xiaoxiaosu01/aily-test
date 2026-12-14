@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<title>嵌套对照 · diag</title>
+<style>
+  html,body{margin:0;height:100%;background:#0f1216;color:#e8edf4;font:13px/1.4 -apple-system,sans-serif}
+  #bar{position:fixed;top:0;left:0;right:0;z-index:9;display:flex;flex-wrap:wrap;gap:6px;align-items:center;
+    padding:8px 10px;background:rgba(15,18,22,.96);border-bottom:1px solid #262d37}
+  #bar b{font-size:12px;color:#8b97a8;font-weight:600;margin-right:2px}
+  #bar a{color:#9ec1ff;text-decoration:none;border:1px solid #2b3542;border-radius:999px;padding:3px 8px;font-size:12px}
+  #bar a.on{background:#4c8dff;border-color:#4c8dff;color:#fff}
+  #f{position:fixed;inset:0;top:44px;width:100%;height:calc(100% - 44px);border:0;background:#fff}
+  body.embedded #bar{display:none}
+  body.embedded #f{top:0;height:100%}
+</style>
+</head>
+<body>
+<div id="bar">
+  <b>嵌套模式</b>
+  <a href="?mode=same" data-m="same">same</a>
+  <a href="?mode=sandbox" data-m="sandbox">sandbox</a>
+  <a href="?mode=sandbox-same" data-m="sandbox-same">sandbox+same-origin</a>
+  <a href="?mode=double" data-m="double">double</a>
+  <a href="?mode=cross" data-m="cross">cross</a>
+</div>
+<iframe id="f" allow="microphone; clipboard-write; camera"></iframe>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var mode = q.get('mode') || 'same';
+  var child = q.get('child') || 'diag.html';
+  var f = document.getElementById('f');
+
+  Array.prototype.forEach.call(document.querySelectorAll('#bar a'), function (a) {
+    if (a.getAttribute('data-m') === mode) a.className = 'on';
+  });
+
+  if (q.get('embedded') === '1') document.body.classList.add('embedded');
+
+  if (mode === 'sandbox') {
+    f.setAttribute('sandbox', 'allow-scripts allow-forms');
+    f.src = 'diag.html';
+  } else if (mode === 'sandbox-same') {
+    f.setAttribute('sandbox', 'allow-scripts allow-forms allow-same-origin');
+    f.src = 'diag.html';
+  } else if (mode === 'double') {
+    f.src = 'shell.html?mode=same&embedded=1';
+  } else if (mode === 'cross') {
+    f.src = child;
+  } else {
+    f.src = 'diag.html';
+  }
+})();
+</script>
+</body>
+</html>
