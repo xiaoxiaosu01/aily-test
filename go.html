@@ -9,7 +9,7 @@
 <title>普宙售后技术支持</title>
 <style>
   :root {
-    --brand: #1f6bff;
+    --brand: #f75121;
     --text: #1f2329;
     --weak: #8f959e;
     --line: #e5e6eb;
@@ -19,7 +19,7 @@
     margin: 0;
     padding: 0;
     min-height: 100%;
-    background: linear-gradient(180deg, #eef4ff 0%, #f7f9fc 46%, #ffffff 100%);
+    background: linear-gradient(180deg, #fff2ec 0%, #f8f9fb 46%, #ffffff 100%);
     color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
     -webkit-font-smoothing: antialiased;
@@ -35,24 +35,26 @@
     width: 100%;
     max-width: 380px;
     background: #fff;
-    border: 1px solid rgba(31, 107, 255, 0.08);
+    border: 1px solid rgba(247, 81, 33, 0.10);
     border-radius: 20px;
     padding: 30px 22px 22px;
     text-align: center;
-    box-shadow: 0 18px 48px rgba(31, 107, 255, 0.10);
+    box-shadow: 0 18px 48px rgba(247, 81, 33, 0.12);
   }
   .logo {
     width: 56px;
     height: 56px;
     margin: 0 auto 14px;
     border-radius: 16px;
-    background: linear-gradient(135deg, #2f7bff, #16b8a6);
-    color: #fff;
-    font-size: 26px;
-    font-weight: 700;
-    line-height: 56px;
-    letter-spacing: 1px;
-    box-shadow: 0 8px 20px rgba(31, 107, 255, 0.28);
+    overflow: hidden;
+    background: #fff;
+    box-shadow: 0 8px 20px rgba(247, 81, 33, 0.22);
+  }
+  .logo img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
   }
   h1 {
     margin: 0 0 8px;
@@ -70,7 +72,7 @@
     width: 26px;
     height: 26px;
     margin: 20px auto 0;
-    border: 3px solid rgba(31, 107, 255, 0.18);
+    border: 3px solid rgba(247, 81, 33, 0.18);
     border-top-color: var(--brand);
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
@@ -83,12 +85,6 @@
     border-top: 1px solid var(--line);
   }
   .fallback[hidden] { display: none; }
-  .fallback p {
-    margin: 0 0 12px;
-    font-size: 13px;
-    line-height: 1.6;
-    color: var(--weak);
-  }
   .btn {
     display: block;
     width: 100%;
@@ -104,48 +100,25 @@
     cursor: pointer;
   }
   .btn:active { opacity: 0.85; }
-  .link {
-    display: block;
-    margin-top: 10px;
-    padding: 8px;
-    color: var(--brand);
-    font-size: 14px;
-    text-decoration: none;
-  }
   .tip {
     margin: 18px 0 0;
     font-size: 11px;
     line-height: 1.6;
     color: #b3b8c2;
   }
-  .error {
-    margin-top: 14px;
-    padding: 10px 12px;
-    border-radius: 10px;
-    background: #fff4f4;
-    color: #c62828;
-    font-size: 12px;
-    line-height: 1.6;
-    text-align: left;
-    word-break: break-all;
-  }
-  .error[hidden] { display: none; }
 </style>
 </head>
 <body>
 <main class="card">
-  <div class="logo" aria-hidden="true">普</div>
+  <div class="logo" aria-hidden="true"><img src="data:image/png;base64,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" alt="" /></div>
   <h1>普宙售后技术支持</h1>
   <p class="hint" id="hint">正在进入语音客服…</p>
   <div class="spinner" id="spinner" role="status" aria-label="加载中"></div>
 
   <div class="fallback" id="fallback" hidden>
-    <p id="fallbackText">如果一直停在这里，可能是网络或微信限制。</p>
     <button class="btn" id="retry" type="button">重新进入</button>
-    <a class="link" id="textLink" href="./">改用文字客服</a>
   </div>
 
-  <pre class="error" id="error" hidden></pre>
   <p class="tip">语音、图片与对话由飞书智能体提供</p>
 </main>
 
@@ -174,12 +147,10 @@
     channelToken: '',
     // 飞书智能体 CUI 顶层地址（Web SDK 内部加载的同一个地址）
     agentBase: 'https://aily.feishu.cn/custom_agent/cui',
-    // 文字版兜底地址；留空则不显示“改用文字客服”
-    textFallback: './',
     // 展示品牌页的时长（毫秒），到点后 location.replace
-    delayMs: 400,
-    // 多久还没跳走就显示兜底
-    timeoutMs: 6000,
+    delayMs: 300,
+    // 多久还没跳走就显示“重新进入”；设为 0 则纯 loading、不显示兜底
+    timeoutMs: 8000,
   };
 
   var params = new URLSearchParams(location.search);
@@ -189,17 +160,11 @@
   var hint = document.getElementById('hint');
   var spinner = document.getElementById('spinner');
   var fallback = document.getElementById('fallback');
-  var fallbackText = document.getElementById('fallbackText');
   var retry = document.getElementById('retry');
-  var textLink = document.getElementById('textLink');
-  var errorBox = document.getElementById('error');
-
-  if (CONFIG.textFallback) textLink.href = CONFIG.textFallback;
-  else textLink.hidden = true;
 
   function showFallback(text) {
     spinner.hidden = true;
-    hint.textContent = text || '没有自动跳转？';
+    hint.textContent = text || '网络较慢，点下面重新进入';
     fallback.hidden = false;
   }
 
@@ -217,7 +182,7 @@
   function scheduleFallback() {
     clearTimeout(fallbackTimer);
     fallbackTimer = setTimeout(function () {
-      showFallback('如果一直停在这里，点下面重新进入');
+      showFallback('网络较慢，点下面重新进入');
     }, CONFIG.timeoutMs);
   }
 
@@ -230,27 +195,18 @@
     scheduleFallback();
   });
 
-  // ?to=text 直接走文字版，便于排查/分流
-  if (params.get('to') === 'text') {
-    location.replace(CONFIG.textFallback || './');
-    return;
-  }
-
   if (!token) {
-    hint.textContent = '缺少 channelToken';
+    // 部署配置错误：客户只看到中性提示，细节留给控制台
+    hint.textContent = '服务暂时不可用，请稍后重试';
     spinner.hidden = true;
-    errorBox.hidden = false;
-    errorBox.textContent =
-      '请在链接后加 ?token=wsk_xxx，或在 go.html 的 CONFIG.channelToken 里填写。';
-    fallback.hidden = false;
-    fallbackText.textContent = '配置好 token 后重新打开本页。';
-    retry.hidden = true;
+    fallback.hidden = true;
+    console.error('[go] 缺少 channelToken：请在链接后加 ?token=wsk_xxx，或填写 CONFIG.channelToken');
     return;
   }
 
-  // 正常情况下，400ms 后离开本页；如果被微信拦截/网络卡住，6 秒后给兜底
+  // 正常情况下 300ms 后离开本页；如果被微信拦截/网络卡住，8 秒后才出现一个重试按钮
   setTimeout(go, CONFIG.delayMs);
-  scheduleFallback();
+  if (CONFIG.timeoutMs > 0) scheduleFallback();
 })();
 </script>
 </body>
