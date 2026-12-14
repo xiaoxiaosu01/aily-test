@@ -1,0 +1,883 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<meta name="format-detection" content="telephone=no" />
+<meta name="theme-color" content="#ffffff" />
+<title>智能体 Web SDK 测试</title>
+<style>
+  :root { --brand:#1f6bff; --text:#1f2329; --weak:#8f959e; --line:#e5e6eb; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; padding:0; height:100%; background:#fff; color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif; }
+  body { overflow:hidden; }
+  .bar { position:fixed; z-index:30; top:0; left:0; right:0; height:calc(38px + env(safe-area-inset-top));
+    padding:env(safe-area-inset-top) 10px 0; display:flex; align-items:center; gap:8px;
+    background:#f7f8fa; border-bottom:1px solid var(--line); font-size:12px; }
+  .bar__status { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--weak); }
+  .bar__status[data-tone="ok"] { color:#0f8a4a; }
+  .bar__status[data-tone="warn"] { color:#b26a00; }
+  .bar__status[data-tone="error"] { color:#c62828; }
+  .bar button, .bar a { flex:0 0 auto; border:1px solid var(--line); background:#fff; color:var(--text);
+    border-radius:8px; padding:4px 8px; font-size:12px; text-decoration:none; line-height:1.4; }
+  #chat { position:fixed; top:calc(38px + env(safe-area-inset-top)); left:0; right:0; bottom:0; background:#fff; }
+  .gate { position:fixed; inset:0; z-index:50; display:flex; align-items:center; justify-content:center;
+    padding:20px; background:rgba(15,18,22,.55); }
+  .gate[hidden] { display:none; }
+  .gate__card { width:100%; max-width:420px; background:#fff; border-radius:16px; padding:20px 18px;
+    box-shadow:0 12px 40px rgba(0,0,0,.25); }
+  .gate h1 { margin:0 0 6px; font-size:17px; }
+  .gate p { margin:0 0 14px; font-size:13px; line-height:1.6; color:var(--weak); }
+  .gate input { width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:10px;
+    font-size:15px; font-family:ui-monospace,Menlo,monospace; outline:none; }
+  .gate input:focus { border-color:rgba(31,107,255,.6); }
+  .gate button { width:100%; margin-top:10px; padding:11px 16px; border:0; border-radius:10px;
+    background:var(--brand); color:#fff; font-size:15px; }
+  .gate__hint { margin:12px 0 0; font-size:12px; color:var(--weak); line-height:1.6; }
+  .diag { position:fixed; z-index:60; left:0; right:0; bottom:0; max-height:62vh; overflow:auto;
+    background:#0f1216; color:#e8edf4; padding:14px 14px calc(14px + env(safe-area-inset-bottom)); }
+  .diag[hidden] { display:none; }
+  .diag h2 { margin:0 0 8px; font-size:13px; color:#8b97a8; font-weight:600; }
+  .diag pre { margin:0; font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;
+    white-space:pre-wrap; word-break:break-all; }
+  .diag__actions { display:flex; gap:8px; margin-top:12px; }
+  .diag__actions button, .diag__actions a { flex:1 1 auto; text-align:center; border:1px solid #2b3542;
+    background:#1e2530; color:#e8edf4; border-radius:8px; padding:8px 10px; font-size:12px; text-decoration:none; }
+  .diag__actions .primary { background:var(--brand); border-color:var(--brand); }
+</style>
+</head>
+<body>
+<header class="bar">
+  <span id="status" class="bar__status">准备中…</span>
+  <button id="diagBtn" type="button">诊断</button>
+  <button id="reload" type="button">重载</button>
+  <a id="directLink" href="#" target="_blank" rel="noopener">顶层直开</a>
+</header>
+
+<div id="chat"></div>
+
+<div id="gate" class="gate" hidden>
+  <div class="gate__card">
+    <h1>智能体 Web SDK 测试</h1>
+    <p>粘贴智能体「Web SDK 渠道」的 channelToken（<code>wsk_</code> 开头）。</p>
+    <form id="form">
+      <input id="token" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="wsk_..." />
+      <button type="submit">连接</button>
+    </form>
+    <p class="gate__hint">
+      需要同时满足：渠道开启「允许匿名访问」并通过灰度、域名白名单包含当前域名、渠道配置已发布。<br />
+      token 会写进地址栏，仅用于测试，不要发到公开群。
+    </p>
+  </div>
+</div>
+
+<div id="diag" class="diag" hidden>
+  <h2>诊断</h2>
+  <pre id="diagBody"></pre>
+  <div class="diag__actions">
+    <button id="copy" type="button">复制</button>
+    <button id="closeDiag" type="button">关闭</button>
+    <a id="directLink2" href="#" target="_blank" rel="noopener" class="primary">顶层直开</a>
+  </div>
+</div>
+
+<script type="module">
+/* @lark-apaas/aily-web-sdk v0.0.12 (MIT) — 内联，避免依赖 CDN */
+const slardar = { captureException() {}, sendEvent() {} };
+const slardar2 = slardar;
+var __defProp = Object.defineProperty;
+var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
+var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
+
+// src/constants.ts
+var MESSAGE_BIZ_ID = "cui-sdk-message";
+var PARENT_ORIGIN_QUERY_KEY = "__parentOrigin";
+var IFRAME_ORIGIN = {
+  production: "https://aily.feishu.cn",
+  staging: "https://aily.feishu-pre.cn",
+  boe: "https://aily.feishu-boe.cn",
+  development: "http://localhost:8080"
+};
+var CHAT_IFRAME_PATH = "/cui";
+var AGENT_IFRAME_PATH = "/custom_agent/cui";
+var IFRAME_BASE_URL = {
+  production: `${IFRAME_ORIGIN.production}${CHAT_IFRAME_PATH}`,
+  staging: `${IFRAME_ORIGIN.staging}${CHAT_IFRAME_PATH}`,
+  boe: `${IFRAME_ORIGIN.boe}${CHAT_IFRAME_PATH}`,
+  development: `${IFRAME_ORIGIN.development}${CHAT_IFRAME_PATH}`
+};
+var AGENT_IFRAME_BASE_URL = {
+  production: `${IFRAME_ORIGIN.production}${AGENT_IFRAME_PATH}`,
+  staging: `${IFRAME_ORIGIN.staging}${AGENT_IFRAME_PATH}`,
+  boe: `${IFRAME_ORIGIN.boe}${AGENT_IFRAME_PATH}`,
+  development: `${IFRAME_ORIGIN.development}${AGENT_IFRAME_PATH}`
+};
+function isIframeEnv(env) {
+  return Boolean(env && env in IFRAME_BASE_URL);
+}
+__name(isIframeEnv, "isIframeEnv");
+function resolveDebugIframeEnv() {
+  if (typeof window === "undefined") {
+    return void 0;
+  }
+  const debugIframeEnv = window.__DEBUG__?.ailyWebSdk?.iframeEnv;
+  return isIframeEnv(debugIframeEnv) ? debugIframeEnv : void 0;
+}
+__name(resolveDebugIframeEnv, "resolveDebugIframeEnv");
+function resolveIframeEnv(env) {
+  if (isIframeEnv(env)) {
+    return env;
+  }
+  const debugIframeEnv = resolveDebugIframeEnv();
+  if (debugIframeEnv) {
+    return debugIframeEnv;
+  }
+  const hostname = typeof window !== "undefined" ? window.location.hostname : "";
+  if (hostname.includes("aiforce-boe")) {
+    return "boe";
+  }
+  if (hostname.includes("aiforce-pre") || hostname.includes("force-pre.feishuapp.net") || hostname.includes("fsapp.kundou.cn")) {
+    return "staging";
+  }
+  return "production";
+}
+__name(resolveIframeEnv, "resolveIframeEnv");
+function getIframeBaseURL(env) {
+  return IFRAME_BASE_URL[resolveIframeEnv(env)];
+}
+__name(getIframeBaseURL, "getIframeBaseURL");
+function getAgentIframeBaseURL(env) {
+  return AGENT_IFRAME_BASE_URL[resolveIframeEnv(env)];
+}
+__name(getAgentIframeBaseURL, "getAgentIframeBaseURL");
+var MESSAGE_TIMEOUT = 30 * 1e3;
+var DEFAULT_CHANNEL_TYPE = "MIAODA_CUI_SDK";
+var DEFAULT_ANONYMOUS_CHANNEL_TYPE = "MIAODA_ANONYMOUS_CUI_SDK";
+var ALLOWED_ORIGINS = [
+  IFRAME_ORIGIN.production,
+  IFRAME_ORIGIN.staging,
+  IFRAME_ORIGIN.boe,
+  "http://localhost:3000",
+  "http://localhost:5173",
+  IFRAME_ORIGIN.development
+];
+
+// src/iframe-manager.ts
+
+// src/device-detector.ts
+var MOBILE_BREAKPOINT = 768;
+var _DeviceDetector = class _DeviceDetector {
+  constructor() {
+    __publicField(this, "mediaQuery");
+    __publicField(this, "currentDevice");
+    __publicField(this, "callback", null);
+    __publicField(this, "handleChange", null);
+    this.mediaQuery = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`);
+    this.currentDevice = window.innerWidth < MOBILE_BREAKPOINT ? "mobile" : "pc";
+  }
+  getDevice() {
+    return this.currentDevice;
+  }
+  observe(callback) {
+    this.callback = callback;
+    this.handleChange = () => {
+      const newDevice = window.innerWidth < MOBILE_BREAKPOINT ? "mobile" : "pc";
+      if (newDevice !== this.currentDevice) {
+        this.currentDevice = newDevice;
+        this.callback?.(newDevice);
+      }
+    };
+    this.mediaQuery.addEventListener("change", this.handleChange);
+  }
+  destroy() {
+    if (this.handleChange) {
+      this.mediaQuery.removeEventListener("change", this.handleChange);
+      this.handleChange = null;
+    }
+    this.callback = null;
+  }
+};
+__name(_DeviceDetector, "DeviceDetector");
+var DeviceDetector = _DeviceDetector;
+
+// src/message-bridge.ts
+var _MessageBridge = class _MessageBridge {
+  constructor(targetOrigin) {
+    __publicField(this, "iframe", null);
+    __publicField(this, "requestId", 0);
+    __publicField(this, "pendingRequests", /* @__PURE__ */ new Map());
+    __publicField(this, "eventHandlers", /* @__PURE__ */ new Map());
+    __publicField(this, "targetOrigin");
+    this.targetOrigin = new URL(targetOrigin).origin;
+    this.handleMessage = this.handleMessage.bind(this);
+  }
+  /**
+  * Attach to an iframe and start listening for messages
+  */
+  attach(iframe) {
+    this.iframe = iframe;
+    window.addEventListener("message", this.handleMessage);
+  }
+  /**
+  * Detach from iframe and clean up
+  */
+  detach() {
+    window.removeEventListener("message", this.handleMessage);
+    this.iframe = null;
+    this.pendingRequests.forEach(({ reject }) => {
+      reject(new Error("MessageBridge detached"));
+    });
+    this.pendingRequests.clear();
+  }
+  /**
+  * Send a message to the iframe and wait for response
+  */
+  send(type, data) {
+    return new Promise((resolve, reject) => {
+      if (!this.iframe?.contentWindow) {
+        reject(new Error("Iframe not attached"));
+        return;
+      }
+      this.requestId += 1;
+      const id = this.requestId;
+      const message = {
+        messageBizId: MESSAGE_BIZ_ID,
+        id,
+        type,
+        data,
+        timestamp: Date.now(),
+        isRequest: true
+      };
+      const timer = setTimeout(() => {
+        this.pendingRequests.delete(id);
+        const error = new Error(`Message timeout: ${type}`);
+        slardar.captureException(error, {
+          source: "aily-web-sdk",
+          module: "message-bridge",
+          messageType: type
+        });
+        reject(error);
+      }, MESSAGE_TIMEOUT);
+      this.pendingRequests.set(id, {
+        resolve,
+        reject,
+        timer
+      });
+      this.iframe.contentWindow.postMessage(message, this.targetOrigin);
+    });
+  }
+  /**
+  * Register an event handler
+  */
+  onEvent(eventName, handler) {
+    const handlers = this.eventHandlers.get(eventName) || [];
+    handlers.push(handler);
+    this.eventHandlers.set(eventName, handlers);
+  }
+  /**
+  * Remove an event handler
+  */
+  offEvent(eventName, handler) {
+    const handlers = this.eventHandlers.get(eventName) || [];
+    const index = handlers.indexOf(handler);
+    if (index > -1) {
+      handlers.splice(index, 1);
+      this.eventHandlers.set(eventName, handlers);
+    }
+  }
+  handleMessage(event) {
+    if (!ALLOWED_ORIGINS.includes(event.origin)) {
+      return;
+    }
+    const { data } = event;
+    if (data?.messageBizId !== MESSAGE_BIZ_ID) {
+      return;
+    }
+    if (this.isResponseMessage(data)) {
+      const pending = this.pendingRequests.get(data.id);
+      if (pending) {
+        clearTimeout(pending.timer);
+        this.pendingRequests.delete(data.id);
+        if (data.error) {
+          const error = new Error(data.error.message);
+          slardar.captureException(error, {
+            source: "aily-web-sdk",
+            module: "message-bridge",
+            errorCode: data.error.code
+          });
+          pending.reject(error);
+        } else {
+          pending.resolve(data.data);
+        }
+      }
+    }
+    if (this.isEventMessage(data)) {
+      const handlers = this.eventHandlers.get(data.eventName) || [];
+      handlers.forEach((handler) => {
+        try {
+          handler(data.data);
+        } catch {
+        }
+      });
+    }
+  }
+  isResponseMessage(data) {
+    return "isResponse" in data && data.isResponse === true;
+  }
+  isEventMessage(data) {
+    return data.type === "event";
+  }
+};
+__name(_MessageBridge, "MessageBridge");
+var MessageBridge = _MessageBridge;
+
+// src/iframe-manager.ts
+var _IframeManager = class _IframeManager {
+  constructor(root, config) {
+    __publicField(this, "iframe", null);
+    __publicField(this, "messageBridge");
+    __publicField(this, "config");
+    __publicField(this, "channelType");
+    __publicField(this, "root");
+    __publicField(this, "deviceDetector", null);
+    this.root = root;
+    this.config = config;
+    const defaultChannel = config.anonymous ? DEFAULT_ANONYMOUS_CHANNEL_TYPE : DEFAULT_CHANNEL_TYPE;
+    this.channelType = config.common?.channelType || defaultChannel;
+    this.messageBridge = new MessageBridge(getIframeBaseURL());
+  }
+  /**
+  * Initialize the iframe and establish communication
+  * 配置通过 URL hash 编码传入 iframe，iframe 加载后自行初始化
+  */
+  async init() {
+    const initStart = performance.now();
+    if (!this.config.device) {
+      this.deviceDetector = new DeviceDetector();
+      this.config.device = this.deviceDetector.getDevice();
+    }
+    this.iframe = document.createElement("iframe");
+    this.iframe.src = this.buildIframeURL();
+    this.iframe.style.width = "100%";
+    this.iframe.style.height = "100%";
+    this.iframe.style.border = "none";
+    this.iframe.allow = "microphone; clipboard-write";
+    this.root.appendChild(this.iframe);
+    this.messageBridge.attach(this.iframe);
+    this.setupEventHandlers();
+    if (this.deviceDetector) {
+      this.deviceDetector.observe((newDevice) => {
+        this.messageBridge.send("updateConfig", {
+          device: newDevice
+        });
+      });
+    }
+    await this.waitForReady();
+    this.reportInitMetrics(initStart);
+    return this.createChatPanel();
+  }
+  /**
+  * Destroy the iframe and cleanup
+  */
+  async destroy() {
+    try {
+      await this.messageBridge.send("destroy");
+    } catch {
+    }
+    this.messageBridge.detach();
+    if (this.deviceDetector) {
+      this.deviceDetector.destroy();
+      this.deviceDetector = null;
+    }
+    if (this.iframe?.parentNode) {
+      this.iframe.parentNode.removeChild(this.iframe);
+    }
+    this.iframe = null;
+  }
+  /**
+  * 构建 iframe URL，将配置编码到 hash 中
+  * 格式: {baseURL}#{params} 其中 config 为 base64(JSON.stringify(configWithoutEvents))
+  *
+  * 鉴权说明：SDK 不参与 token 获取/传递。iframe 自行处理飞书登录流程，
+  * 允许用户在 iframe 中独立登录。匿名渠道跳过登录检查。
+  */
+  buildIframeURL() {
+    const baseURL = getIframeBaseURL();
+    const { events: _events, anonymous: _anonymous, ...configWithoutEvents } = this.config;
+    const editorConfig = configWithoutEvents.editor?.skill ? {
+      ...configWithoutEvents.editor,
+      skill: {
+        type: "custom",
+        builtinType: "unspecified",
+        ...configWithoutEvents.editor.skill
+      }
+    } : configWithoutEvents.editor;
+    const iframeConfig = {
+      ...configWithoutEvents,
+      common: {
+        ...configWithoutEvents.common,
+        channelType: this.channelType,
+        resourceType: configWithoutEvents.common?.resourceType || this.channelType
+      },
+      editor: editorConfig
+    };
+    const configBase64 = btoa(encodeURIComponent(JSON.stringify(iframeConfig)));
+    const params = new URLSearchParams({
+      appKey: this.config.appKey,
+      config: encodeURIComponent(configBase64)
+    });
+    return `${baseURL}#${params.toString()}`;
+  }
+  /**
+  * 等待 iframe 自行初始化完成后发送 ready 事件
+  */
+  waitForReady() {
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        const error = new Error("Iframe ready timeout");
+        slardar2.captureException(error, {
+          source: "aily-web-sdk",
+          module: "iframe-ready"
+        });
+        reject(error);
+      }, 3e4);
+      const checkMessage = /* @__PURE__ */ __name((event) => {
+        if (event.data?.messageBizId === MESSAGE_BIZ_ID && event.data?.type === "event" && event.data?.eventName === "ready") {
+          clearTimeout(timeout);
+          window.removeEventListener("message", checkMessage);
+          resolve();
+        }
+      }, "checkMessage");
+      window.addEventListener("message", checkMessage);
+    });
+  }
+  setupEventHandlers() {
+    const { events } = this.config;
+    if (!events) return;
+    if (events.onReady) {
+      this.messageBridge.onEvent("ready", events.onReady);
+    }
+    if (events.onError) {
+      this.messageBridge.onEvent("error", (data) => {
+        const msg = data?.message || "Unknown error";
+        events.onError?.(new Error(msg));
+      });
+    }
+    if (events.onMessage) {
+      this.messageBridge.onEvent("onMessage", events.onMessage);
+    }
+    if (events.onInited) {
+      this.messageBridge.onEvent("inited", events.onInited);
+    }
+    if (events.onInitedWithWelcome) {
+      this.messageBridge.onEvent("initedWithWelcome", events.onInitedWithWelcome);
+    }
+    if (events.onClose) {
+      this.messageBridge.onEvent("onClose", events.onClose);
+    }
+  }
+  reportInitMetrics(initStart) {
+    try {
+      const cost = performance.now() - initStart;
+      slardar2.sendEvent({
+        name: "cui_init_total",
+        metrics: {
+          cost
+        },
+        categories: {
+          arch: "iframe-static",
+          appKey: this.config.appKey,
+          channelType: this.channelType
+        }
+      });
+    } catch {
+    }
+  }
+  createChatPanel() {
+    return {
+      sendMessage: /* @__PURE__ */ __name(async (data) => {
+        await this.messageBridge.send("sendMessage", data);
+      }, "sendMessage"),
+      clear: /* @__PURE__ */ __name(async () => {
+        await this.messageBridge.send("clear");
+      }, "clear"),
+      cancelMessage: /* @__PURE__ */ __name(async (messageItem) => {
+        await this.messageBridge.send("cancelMessage", messageItem);
+      }, "cancelMessage"),
+      clearAndStop: /* @__PURE__ */ __name(async () => {
+        await this.messageBridge.send("clearAndStop");
+      }, "clearAndStop"),
+      updateWelcomeMessage: /* @__PURE__ */ __name(async () => {
+        await this.messageBridge.send("updateWelcomeMessage");
+      }, "updateWelcomeMessage"),
+      updateConfig: /* @__PURE__ */ __name(async (config) => {
+        await this.messageBridge.send("updateConfig", config);
+      }, "updateConfig"),
+      observeSkill: /* @__PURE__ */ __name(async (skillId, name, skillType) => {
+        await this.messageBridge.send("observeSkill", {
+          skillId,
+          name,
+          skillType
+        });
+      }, "observeSkill"),
+      setCurrentSkill: /* @__PURE__ */ __name(async (skill) => {
+        await this.messageBridge.send("setCurrentSkill", skill);
+      }, "setCurrentSkill"),
+      destroy: /* @__PURE__ */ __name(async () => {
+        await this.destroy();
+      }, "destroy")
+    };
+  }
+};
+__name(_IframeManager, "IframeManager");
+var IframeManager = _IframeManager;
+
+// src/agent-iframe-manager.ts
+var _AgentIframeManager = class _AgentIframeManager {
+  constructor(root, config) {
+    __publicField(this, "iframe", null);
+    __publicField(this, "messageBridge");
+    __publicField(this, "config");
+    __publicField(this, "root");
+    __publicField(this, "runtimeCustomContext");
+    __publicField(this, "contextVersion");
+    __publicField(this, "initialHandshakeCompleted", false);
+    __publicField(this, "handleSubsequentReady", /* @__PURE__ */ __name((data) => {
+      if (!this.initialHandshakeCompleted) {
+        return;
+      }
+      void this.sendParentContext(this.parseReadyEventData(data)).catch((error) => {
+        this.warn("Failed to re-send initParentContext after iframe ready event.", error);
+      });
+    }, "handleSubsequentReady"));
+    this.root = root;
+    this.config = config;
+    this.runtimeCustomContext = this.resolveRuntimeCustomContext(config);
+    this.contextVersion = this.createContextVersion();
+    this.messageBridge = new MessageBridge(getAgentIframeBaseURL());
+  }
+  async init() {
+    this.iframe = document.createElement("iframe");
+    this.iframe.src = this.buildIframeURL();
+    this.iframe.style.width = "100%";
+    this.iframe.style.height = "100%";
+    this.iframe.style.border = "none";
+    this.iframe.allow = "microphone; clipboard-write";
+    const readyPromise = this.waitForReady();
+    this.messageBridge.onEvent("ready", this.handleSubsequentReady);
+    this.messageBridge.attach(this.iframe);
+    this.root.appendChild(this.iframe);
+    try {
+      const readyData = await readyPromise;
+      await this.sendParentContext(readyData);
+    } catch (error) {
+      this.warn("Agent SDK initialization encountered a non-blocking error. Initialization will continue without blocking the iframe lifecycle.", error);
+    } finally {
+      this.initialHandshakeCompleted = true;
+    }
+    return this.createAgentInstance();
+  }
+  async destroy() {
+    this.messageBridge.offEvent("ready", this.handleSubsequentReady);
+    try {
+      await this.messageBridge.send("destroy");
+    } catch {
+    }
+    this.messageBridge.detach();
+    this.removeIframe();
+    this.initialHandshakeCompleted = false;
+  }
+  buildIframeURL() {
+    const baseURL = getAgentIframeBaseURL();
+    const params = new URLSearchParams({
+      channelToken: this.config.channelToken,
+      [PARENT_ORIGIN_QUERY_KEY]: window.location.origin
+    });
+    return `${baseURL}?${params.toString()}`;
+  }
+  buildParentContext() {
+    const parentContext = {
+      parentOrigin: window.location.origin
+    };
+    return parentContext;
+  }
+  waitForReady() {
+    return new Promise((resolve, reject) => {
+      const handleReady = /* @__PURE__ */ __name((data) => {
+        clearTimeout(timeout);
+        this.messageBridge.offEvent("ready", handleReady);
+        resolve(this.parseReadyEventData(data));
+      }, "handleReady");
+      const timeout = setTimeout(() => {
+        this.messageBridge.offEvent("ready", handleReady);
+        reject(new Error("Iframe ready timeout"));
+      }, 3e4);
+      this.messageBridge.onEvent("ready", handleReady);
+    });
+  }
+  async sendParentContext(readyData) {
+    const payload = this.buildParentContextForReady(readyData);
+    let response;
+    try {
+      response = await this.messageBridge.send("initParentContext", payload);
+    } catch (error) {
+      this.warn("Failed to send initParentContext during initialization.", error);
+      return;
+    }
+    if (!this.runtimeCustomContext) {
+      return;
+    }
+    if (response?.accepted !== true) {
+      this.warn("Iframe rejected initParentContext custom context. Custom context will be ignored for this initialization.");
+      return;
+    }
+    if (payload.iframeSessionId && response.iframeSessionId && response.iframeSessionId !== payload.iframeSessionId) {
+      this.warn("Iframe returned mismatched iframeSessionId. Custom context acknowledgement will be ignored.");
+      return;
+    }
+    if (payload.contextVersion && response.contextVersion && response.contextVersion !== payload.contextVersion) {
+      this.warn("Iframe returned mismatched contextVersion. Custom context acknowledgement will be ignored.");
+    }
+  }
+  buildParentContextForReady(readyData) {
+    const parentContext = this.buildParentContext();
+    if (!this.runtimeCustomContext) {
+      return parentContext;
+    }
+    if (!this.readySupportsRuntimeContext(readyData)) {
+      this.warn("Current iframe version does not support custom context initParentContext protocol. SDK initialization will continue without custom context.");
+      return parentContext;
+    }
+    return {
+      ...parentContext,
+      protocolVersion: 2,
+      iframeSessionId: readyData.iframeSessionId,
+      contextVersion: this.contextVersion,
+      runtimeCustomContext: this.runtimeCustomContext
+    };
+  }
+  readySupportsRuntimeContext(readyData) {
+    return readyData?.protocolVersion === 2 && Boolean(readyData.iframeSessionId) && readyData.needsContext === true;
+  }
+  parseReadyEventData(data) {
+    if (!this.isRecord(data)) {
+      return void 0;
+    }
+    return data;
+  }
+  resolveRuntimeCustomContext(config) {
+    let customParamsToken;
+    if (config.customParamsToken !== void 0) {
+      customParamsToken = config.customParamsToken.trim();
+      if (!customParamsToken) {
+        this.warn("customParamsToken cannot be empty. SDK initialization will continue without custom context.");
+      }
+    }
+    if (config.customParams === void 0) {
+      if (customParamsToken !== void 0) {
+        return {
+          customParamsToken
+        };
+      }
+      return null;
+    }
+    return {
+      customParams: config.customParams,
+      ...customParamsToken !== void 0 ? {
+        customParamsToken
+      } : {}
+    };
+  }
+  isRecord(value) {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+  }
+  createContextVersion() {
+    return `ctx-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+  warn(message, error) {
+    if (error === void 0) {
+      console.warn(_AgentIframeManager.WARN_PREFIX, message);
+      return;
+    }
+    console.warn(_AgentIframeManager.WARN_PREFIX, message, error);
+  }
+  removeIframe() {
+    if (this.iframe?.parentNode) {
+      this.iframe.parentNode.removeChild(this.iframe);
+    }
+    this.iframe = null;
+  }
+  createAgentInstance() {
+    return {
+      destroy: /* @__PURE__ */ __name(async () => {
+        await this.destroy();
+      }, "destroy")
+    };
+  }
+};
+__name(_AgentIframeManager, "AgentIframeManager");
+__publicField(_AgentIframeManager, "WARN_PREFIX", "[aily-web-sdk]");
+var AgentIframeManager = _AgentIframeManager;
+
+// src/index.ts
+async function initAilyChat(root, config) {
+  const manager = new IframeManager(root, config);
+  return manager.init();
+}
+__name(initAilyChat, "initAilyChat");
+async function initAgentChat(root, config) {
+  const manager = new AgentIframeManager(root, config);
+  return manager.init();
+}
+__name(initAgentChat, "initAgentChat");
+export {
+  AGENT_IFRAME_BASE_URL,
+  DEFAULT_ANONYMOUS_CHANNEL_TYPE,
+  DEFAULT_CHANNEL_TYPE,
+  IFRAME_BASE_URL,
+  MESSAGE_TIMEOUT,
+  getAgentIframeBaseURL,
+  getIframeBaseURL,
+  initAgentChat,
+  initAilyChat
+};
+
+/* ===== 测试页逻辑 ===== */
+const params = new URLSearchParams(location.search);
+const initialToken = (params.get('token') || '').trim();
+
+const root = document.getElementById('chat');
+const gate = document.getElementById('gate');
+const form = document.getElementById('form');
+const tokenInput = document.getElementById('token');
+const statusEl = document.getElementById('status');
+const diagEl = document.getElementById('diag');
+const diagBody = document.getElementById('diagBody');
+const directLink = document.getElementById('directLink');
+const directLink2 = document.getElementById('directLink2');
+
+let instance = null;
+let started = false;
+let msgCount = 0;
+let lastMsg = '';
+let firstMsgAt = 0;
+const errors = [];
+let currentToken = initialToken;
+
+function setStatus(text, tone) {
+  statusEl.textContent = text;
+  statusEl.dataset.tone = tone || '';
+}
+
+function renderDiag() {
+  const iframe = root.querySelector('iframe');
+  const lines = [
+    'URL: ' + location.href,
+    'origin: ' + location.origin,
+    'secureContext: ' + window.isSecureContext,
+    'UA: ' + navigator.userAgent,
+    'token: ' + (currentToken ? currentToken.slice(0, 8) + '… (' + currentToken.length + ')' : '(未设置)'),
+    'iframe: ' + (iframe ? iframe.src : '(无)'),
+    'messages: ' + msgCount,
+    'firstMsg: ' + (firstMsgAt ? new Date(firstMsgAt).toLocaleTimeString() : '(无)'),
+    'last: ' + (lastMsg || '(无)'),
+    'errors: ' + (errors.length ? errors.join('\n         ') : '(无)'),
+  ];
+  diagBody.textContent = lines.join('\n');
+  if (currentToken) {
+    const url = 'https://aily.feishu.cn/custom_agent/cui?channelToken=' + encodeURIComponent(currentToken);
+    directLink.href = url;
+    directLink2.href = url;
+  }
+}
+
+window.addEventListener('error', (e) => {
+  errors.push('error: ' + (e.message || '') + ' @ ' + (e.filename || ''));
+});
+window.addEventListener('unhandledrejection', (e) => {
+  const r = e.reason;
+  errors.push('rejection: ' + ((r && (r.message || r)) || ''));
+});
+window.addEventListener('message', (e) => {
+  if (!/^https:\/\/aily\.feishu\.(cn|pre\.cn|boe\.cn)$/.test(e.origin)) return;
+  msgCount++;
+  if (!firstMsgAt) {
+    firstMsgAt = Date.now();
+    setStatus('已收到 aily 握手', 'ok');
+  }
+  try {
+    lastMsg = typeof e.data === 'string' ? e.data.slice(0, 160) : JSON.stringify(e.data).slice(0, 160);
+  } catch (_) {
+    lastMsg = String(e.data).slice(0, 160);
+  }
+  renderDiag();
+});
+
+async function start(token) {
+  if (started) return;
+  started = true;
+  currentToken = token;
+  gate.hidden = true;
+  setStatus('连接中…');
+  renderDiag();
+
+  const timer = setTimeout(() => {
+    if (!msgCount) setStatus('20 秒未收到 aily 消息，查白名单/匿名/发布', 'warn');
+  }, 20000);
+
+  try {
+    root.innerHTML = '';
+    instance = await initAgentChat(root, { channelToken: token });
+    clearTimeout(timer);
+    if (msgCount) setStatus('已连接', 'ok');
+    else setStatus('面板已挂载，等待握手…', 'warn');
+  } catch (err) {
+    clearTimeout(timer);
+    started = false;
+    errors.push('init: ' + ((err && err.message) || err));
+    setStatus('初始化失败：' + ((err && err.message) || err), 'error');
+    gate.hidden = false;
+  }
+  renderDiag();
+}
+
+form.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const t = tokenInput.value.trim();
+  if (!t) return;
+  const url = new URL(location.href);
+  url.searchParams.set('token', t);
+  try { history.replaceState(null, '', url.toString()); } catch (_) {}
+  start(t);
+});
+
+document.getElementById('diagBtn').addEventListener('click', () => {
+  diagEl.hidden = !diagEl.hidden;
+  renderDiag();
+});
+document.getElementById('closeDiag').addEventListener('click', () => { diagEl.hidden = true; });
+document.getElementById('reload').addEventListener('click', () => {
+  const url = new URL(location.href);
+  url.searchParams.delete('token');
+  location.href = url.toString();
+});
+document.getElementById('copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(diagBody.textContent);
+    setStatus('诊断已复制', 'ok');
+  } catch (_) {
+    setStatus('复制失败，请手动选择', 'warn');
+  }
+});
+
+if (initialToken) {
+  start(initialToken);
+} else {
+  gate.hidden = false;
+  tokenInput.focus();
+}
+</script>
+</body>
+</html>
