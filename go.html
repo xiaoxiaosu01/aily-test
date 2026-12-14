@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<meta name="format-detection" content="telephone=no" />
+<meta name="robots" content="noindex,nofollow,noarchive" />
+<meta name="theme-color" content="#f5f7fa" />
+<title>普宙售后技术支持</title>
+<style>
+  :root {
+    --brand: #1f6bff;
+    --text: #1f2329;
+    --weak: #8f959e;
+    --line: #e5e6eb;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    background: linear-gradient(180deg, #eef4ff 0%, #f7f9fc 46%, #ffffff 100%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    min-height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: calc(28px + env(safe-area-inset-top)) 20px calc(28px + env(safe-area-inset-bottom));
+  }
+  .card {
+    width: 100%;
+    max-width: 380px;
+    background: #fff;
+    border: 1px solid rgba(31, 107, 255, 0.08);
+    border-radius: 20px;
+    padding: 30px 22px 22px;
+    text-align: center;
+    box-shadow: 0 18px 48px rgba(31, 107, 255, 0.10);
+  }
+  .logo {
+    width: 56px;
+    height: 56px;
+    margin: 0 auto 14px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #2f7bff, #16b8a6);
+    color: #fff;
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 56px;
+    letter-spacing: 1px;
+    box-shadow: 0 8px 20px rgba(31, 107, 255, 0.28);
+  }
+  h1 {
+    margin: 0 0 8px;
+    font-size: 19px;
+    line-height: 1.4;
+    font-weight: 650;
+  }
+  .hint {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--weak);
+  }
+  .spinner {
+    width: 26px;
+    height: 26px;
+    margin: 20px auto 0;
+    border: 3px solid rgba(31, 107, 255, 0.18);
+    border-top-color: var(--brand);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  .spinner[hidden] { display: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .fallback {
+    margin-top: 20px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+  }
+  .fallback[hidden] { display: none; }
+  .fallback p {
+    margin: 0 0 12px;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--weak);
+  }
+  .btn {
+    display: block;
+    width: 100%;
+    padding: 11px 16px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--brand);
+    color: #fff;
+    font-size: 15px;
+    line-height: 1.4;
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .btn:active { opacity: 0.85; }
+  .link {
+    display: block;
+    margin-top: 10px;
+    padding: 8px;
+    color: var(--brand);
+    font-size: 14px;
+    text-decoration: none;
+  }
+  .tip {
+    margin: 18px 0 0;
+    font-size: 11px;
+    line-height: 1.6;
+    color: #b3b8c2;
+  }
+  .error {
+    margin-top: 14px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #fff4f4;
+    color: #c62828;
+    font-size: 12px;
+    line-height: 1.6;
+    text-align: left;
+    word-break: break-all;
+  }
+  .error[hidden] { display: none; }
+</style>
+</head>
+<body>
+<main class="card">
+  <div class="logo" aria-hidden="true">普</div>
+  <h1>普宙售后技术支持</h1>
+  <p class="hint" id="hint">正在进入语音客服…</p>
+  <div class="spinner" id="spinner" role="status" aria-label="加载中"></div>
+
+  <div class="fallback" id="fallback" hidden>
+    <p id="fallbackText">如果一直停在这里，可能是网络或微信限制。</p>
+    <button class="btn" id="retry" type="button">重新进入</button>
+    <a class="link" id="textLink" href="./">改用文字客服</a>
+  </div>
+
+  <pre class="error" id="error" hidden></pre>
+  <p class="tip">语音、图片与对话由飞书智能体提供</p>
+</main>
+
+<script>
+/*
+ * 入口跳转页（go.html）
+ * ------------------------------------------------------------------
+ * 作用：把公众号菜单/二维码的流量，从自有域名转到 aily 的顶层智能体页。
+ * 顶层打开时，录音/文件是第一方能力，不需要自建 ASR。
+ *
+ * 配置（二选一）：
+ *   1) 在下面 CONFIG.channelToken 填 channelToken；
+ *   2) 链接带参数：go.html?token=wsk_xxx
+ *
+ * 飞书如果调整 Web SDK 页面路径，只改 CONFIG.agentBase 这一行；
+ * 或升级 @lark-apaas/aily-web-sdk 后同步 AGENT_IFRAME_BASE_URL。
+ *
+ * 安全提示：channelToken 是前端可见的渠道凭据，不是服务器密钥；
+ * 公开仓库里放它，等于公开；请用「匿名灰度 + 域名白名单 + 限流」防护。
+ */
+(function () {
+  'use strict';
+
+  var CONFIG = {
+    // 可留空，改用 ?token=wsk_xxx；填了就会出现在本文件里
+    channelToken: '',
+    // 飞书智能体 CUI 顶层地址（Web SDK 内部加载的同一个地址）
+    agentBase: 'https://aily.feishu.cn/custom_agent/cui',
+    // 文字版兜底地址；留空则不显示“改用文字客服”
+    textFallback: './',
+    // 展示品牌页的时长（毫秒），到点后 location.replace
+    delayMs: 400,
+    // 多久还没跳走就显示兜底
+    timeoutMs: 6000,
+  };
+
+  var params = new URLSearchParams(location.search);
+  var token = (params.get('token') || CONFIG.channelToken || '').trim();
+  var target = token ? CONFIG.agentBase + '?channelToken=' + encodeURIComponent(token) : '';
+
+  var hint = document.getElementById('hint');
+  var spinner = document.getElementById('spinner');
+  var fallback = document.getElementById('fallback');
+  var fallbackText = document.getElementById('fallbackText');
+  var retry = document.getElementById('retry');
+  var textLink = document.getElementById('textLink');
+  var errorBox = document.getElementById('error');
+
+  if (CONFIG.textFallback) textLink.href = CONFIG.textFallback;
+  else textLink.hidden = true;
+
+  function showFallback(text) {
+    spinner.hidden = true;
+    hint.textContent = text || '没有自动跳转？';
+    fallback.hidden = false;
+  }
+
+  function go() {
+    if (!target) return;
+    try {
+      // replace：不把品牌页留在返回栈里，用户按返回直接回微信
+      location.replace(target);
+    } catch (err) {
+      location.href = target;
+    }
+  }
+
+  var fallbackTimer = null;
+  function scheduleFallback() {
+    clearTimeout(fallbackTimer);
+    fallbackTimer = setTimeout(function () {
+      showFallback('如果一直停在这里，点下面重新进入');
+    }, CONFIG.timeoutMs);
+  }
+
+  retry.addEventListener('click', function () {
+    hint.textContent = '正在重新进入…';
+    spinner.hidden = false;
+    fallback.hidden = true;
+    go();
+    // 如果这次仍被拦/卡住，重新计时，避免一直转圈没有出口
+    scheduleFallback();
+  });
+
+  // ?to=text 直接走文字版，便于排查/分流
+  if (params.get('to') === 'text') {
+    location.replace(CONFIG.textFallback || './');
+    return;
+  }
+
+  if (!token) {
+    hint.textContent = '缺少 channelToken';
+    spinner.hidden = true;
+    errorBox.hidden = false;
+    errorBox.textContent =
+      '请在链接后加 ?token=wsk_xxx，或在 go.html 的 CONFIG.channelToken 里填写。';
+    fallback.hidden = false;
+    fallbackText.textContent = '配置好 token 后重新打开本页。';
+    retry.hidden = true;
+    return;
+  }
+
+  // 正常情况下，400ms 后离开本页；如果被微信拦截/网络卡住，6 秒后给兜底
+  setTimeout(go, CONFIG.delayMs);
+  scheduleFallback();
+})();
+</script>
+</body>
+</html>
