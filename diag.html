@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<title>微信内嵌诊断 · Aily</title>
+<style>
+  :root{--bg:#0f1216;--card:#171c23;--line:#262d37;--text:#e8edf4;--dim:#8b97a8;--ok:#3ddc97;--bad:#ff6b6b;--warn:#ffb454;--brand:#4c8dff}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+  body{padding:16px 14px 60px;max-width:760px;margin:0 auto}
+  h1{font-size:18px;margin:0 0 4px}
+  .sub{color:var(--dim);font-size:12px;margin-bottom:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+  .card h2{font-size:13px;margin:0 0 8px;color:var(--dim);font-weight:600;letter-spacing:.04em}
+  .row{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed rgba(255,255,255,.05);font-size:13px}
+  .row:last-child{border-bottom:0}
+  .k{color:var(--dim);flex:0 0 auto}
+  .v{text-align:right;word-break:break-all}
+  .ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+  .verdict{border-left:3px solid var(--brand);padding:10px 12px;background:rgba(76,141,255,.08);border-radius:6px;font-size:13px;white-space:pre-wrap}
+  .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  button{appearance:none;border:1px solid var(--line);background:#1e2530;color:var(--text);border-radius:9px;padding:10px 14px;font-size:14px;font-weight:500}
+  button:active{background:#2a3340}
+  button.primary{background:var(--brand);border-color:var(--brand)}
+  input[type=text]{width:100%;background:#0c0f13;border:1px solid var(--line);color:var(--text);border-radius:9px;padding:10px;font-size:12px;font-family:ui-monospace,Menlo,monospace}
+  #log{margin:0;padding:12px;background:#0a0d11;border:1px solid var(--line);border-radius:10px;font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-all;max-height:46vh;overflow:auto}
+  .hint{color:var(--dim);font-size:12px;margin:6px 0 0}
+  .tag{display:inline-block;padding:1px 6px;border-radius:4px;background:#222b36;color:var(--dim);font-size:11px;margin-right:6px}
+</style>
+</head>
+<body>
+<h1>微信内嵌诊断</h1>
+<div class="sub">在出错的那个页面/设备上打开本页，先看结论，再看日志。支持 <code>?src=</code> 指定要探测的 iframe 地址。</div>
+
+<div class="card">
+  <h2>结论</h2>
+  <div id="verdict" class="verdict">检测中…</div>
+</div>
+
+<div class="card">
+  <h2>运行环境</h2>
+  <div id="env"></div>
+</div>
+
+<div class="card">
+  <h2>Cookie 与存储</h2>
+  <div id="store"></div>
+</div>
+
+<div class="card">
+  <h2>权限与设备能力</h2>
+  <div id="cap"></div>
+  <div class="btns">
+    <button id="mic">测试麦克风</button>
+    <button id="file">测试文件选择</button>
+  </div>
+  <p class="hint">麦克风测试会申请权限；文件测试会尝试唤起选择器。失败信息会写入下方日志。</p>
+</div>
+
+<div class="card">
+  <h2>iframe 探针</h2>
+  <p class="hint">把线上 SDK 生成的 iframe 地址粘进来（DevTools 里复制 <code>&lt;iframe src&gt;</code>），点“加载探针”。</p>
+  <input id="src" type="text" placeholder="https://aily.feishu.cn/cui#appKey=...&config=..." />
+  <div class="btns">
+    <button class="primary" id="probe">加载探针</button>
+    <button id="clearProbe">移除</button>
+  </div>
+</div>
+
+<div class="card">
+  <h2>原始日志</h2>
+  <pre id="log"></pre>
+  <div class="btns">
+    <button id="copy">复制报告</button>
+    <button id="reload">重新检测</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var lines = [];
+  var start = Date.now();
+  var flags = {};
+
+  function ts() { return ((Date.now() - start) / 1000).toFixed(1) + 's'; }
+  function log(s) {
+    lines.push('[' + ts() + '] ' + s);
+    var el = document.getElementById('log');
+    el.textContent = lines.join('\n');
+    el.scrollTop = el.scrollHeight;
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+  function row(box, k, v, cls) {
+    var d = document.createElement('div');
+    d.className = 'row';
+    d.innerHTML = '<span class="k">' + esc(k) + '</span><span class="v ' + (cls || '') + '">' + esc(v) + '</span>';
+    document.getElementById(box).appendChild(d);
+  }
+  function setVerdict(text) { document.getElementById('verdict').textContent = text; }
+
+  /* ---------- 环境 ---------- */
+  var ua = navigator.userAgent || '';
+  var isWeChat = /MicroMessenger/i.test(ua);
+  var isHarmony = /HarmonyOS|OpenHarmony/i.test(ua) || /ArkWeb/i.test(ua);
+  var isIOS = /iPhone|iPad|iPod/i.test(ua);
+  var isAndroid = /Android/i.test(ua);
+
+  var depth = 0;
+  try {
+    var w = window;
+    while (w !== w.parent && depth < 10) { depth++; w = w.parent; }
+  } catch (e) { depth = -1; }
+
+  var origin = 'n/a';
+  try { origin = window.origin || location.origin; } catch (e) { origin = 'error:' + e.name; }
+
+  var topHref = 'cross-origin';
+  try { topHref = window.top.location.href; } catch (e) { topHref = '不可读(' + e.name + ')'; }
+
+  row('env', 'UA', ua);
+  row('env', '微信内置浏览器', isWeChat ? '是' : '否', isWeChat ? 'ok' : 'warn');
+  row('env', '系统', isHarmony ? 'HarmonyOS/ArkWeb' : (isIOS ? 'iOS' : (isAndroid ? 'Android' : '其他')));
+  row('env', '页面地址', location.href);
+  row('env', 'origin', origin, origin === 'null' ? 'bad' : '');
+  row('env', '顶层地址', topHref);
+  row('env', 'iframe 嵌套层数', depth < 0 ? '不可测' : String(depth), depth > 1 ? 'warn' : '');
+  row('env', 'window.top === self', window.top === window.self ? '是（顶层）' : '否（在 iframe 内）');
+  row('env', 'referrer', document.referrer || '(空)', document.referrer ? '' : 'warn');
+  row('env', '屏幕', screen.width + '×' + screen.height + ' @' + (window.devicePixelRatio || 1) + 'x');
+  row('env', 'Cookie 开关', navigator.cookieEnabled ? '开' : '关', navigator.cookieEnabled ? 'ok' : 'bad');
+  row('env', '在线', navigator.onLine ? '是' : '否');
+
+  if (origin === 'null') flags.originNull = true;
+  if (depth > 1) flags.nested = true;
+
+  /* ---------- Cookie ---------- */
+  (function testCookie() {
+    var name = '__diag_' + Math.random().toString(36).slice(2);
+    var writable = false, readback = null, err = null;
+    try {
+      document.cookie = name + '=1; path=/; SameSite=Lax';
+      readback = document.cookie.indexOf(name + '=1') >= 0;
+      writable = readback;
+    } catch (e) { err = e.name + ': ' + e.message; }
+
+    var thirdParty = false, tpErr = null;
+    try {
+      var n2 = name + '_3p';
+      document.cookie = n2 + '=1; path=/; SameSite=None; Secure';
+      thirdParty = document.cookie.indexOf(n2 + '=1') >= 0;
+    } catch (e2) { tpErr = e2.name + ': ' + e2.message; }
+
+    row('store', 'Cookie 可写可读', writable ? '是' : '否', writable ? 'ok' : 'bad');
+    row('store', 'SameSite=None;Secure 可写', thirdParty ? '是' : '否', thirdParty ? 'ok' : 'warn');
+    if (err) { row('store', 'Cookie 异常', err, 'bad'); flags.cookieErr = true; }
+    if (tpErr) row('store', '三方 Cookie 异常', tpErr, 'warn');
+
+    // 清理
+    try {
+      document.cookie = name + '=; Max-Age=0; path=/';
+      document.cookie = name + '_3p=; Max-Age=0; path=/; SameSite=None; Secure';
+    } catch (e) {}
+  })();
+
+  /* ---------- Storage ---------- */
+  function testStorage(kind) {
+    var store = null, err = null;
+    try { store = window[kind]; } catch (e) { err = e.name + ': ' + e.message; }
+    if (err) return { ok: false, err: err };
+    var k = '__diag_' + Math.random().toString(36).slice(2);
+    try {
+      store.setItem(k, '1');
+      var v = store.getItem(k) === '1';
+      store.removeItem(k);
+      return { ok: v, err: null };
+    } catch (e) { return { ok: false, err: e.name + ': ' + e.message }; }
+  }
+
+  var ls = testStorage('localStorage');
+  var ss = testStorage('sessionStorage');
+  row('store', 'localStorage', ls.ok ? '可写可读' : '不可用', ls.ok ? 'ok' : 'bad');
+  row('store', 'sessionStorage', ss.ok ? '可写可读' : '不可用', ss.ok ? 'ok' : 'bad');
+  if (!ls.ok) { flags.lsFail = true; row('store', 'localStorage 异常', ls.err || '失败', 'bad'); }
+  if (!ss.ok) row('store', 'sessionStorage 异常', ss.err || '失败', 'bad');
+
+  // IndexedDB
+  (function testIDB() {
+    if (!window.indexedDB) { row('store', 'IndexedDB', '不支持', 'warn'); return; }
+    var done = false;
+    var timer = setTimeout(function () {
+      if (!done) { done = true; row('store', 'IndexedDB', '超时/被拦', 'warn'); }
+    }, 3000);
+    try {
+      var req = indexedDB.open('__diag_db', 1);
+      req.onupgradeneeded = function () {};
+      req.onsuccess = function () {
+        if (done) return; done = true; clearTimeout(timer);
+        row('store', 'IndexedDB', '可用', 'ok');
+        try { req.result.close(); indexedDB.deleteDatabase('__diag_db'); } catch (e) {}
+      };
+      req.onerror = function () {
+        if (done) return; done = true; clearTimeout(timer);
+        row('store', 'IndexedDB', '不可用', 'bad');
+        flags.idbFail = true;
+      };
+    } catch (e) {
+      if (!done) { done = true; clearTimeout(timer); row('store', 'IndexedDB', '抛错: ' + e.name, 'bad'); }
+    }
+  })();
+
+  /* ---------- 能力 ---------- */
+  row('cap', '安全上下文 (HTTPS)', window.isSecureContext ? '是' : '否', window.isSecureContext ? 'ok' : 'bad');
+  row('cap', 'mediaDevices', !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) ? '支持' : '不支持', (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) ? 'ok' : 'bad');
+  row('cap', 'MediaRecorder', 'MediaRecorder' in window ? '支持' : '不支持', ('MediaRecorder' in window) ? 'ok' : 'bad');
+  row('cap', 'Permissions API', navigator.permissions ? '支持' : '不支持');
+
+  if (navigator.permissions && navigator.permissions.query) {
+    navigator.permissions.query({ name: 'microphone' }).then(function (st) {
+      row('cap', '麦克风权限状态', st.state);
+    }).catch(function (e) {
+      row('cap', '麦克风权限查询', '不支持查询(' + e.name + ')');
+    });
+  }
+
+  document.getElementById('mic').addEventListener('click', function () {
+    log('开始测试麦克风…');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      log('✗ 当前环境没有 getUserMedia');
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      var n = stream.getAudioTracks().length;
+      log('✓ 麦克风可用，音轨数=' + n);
+      stream.getTracks().forEach(function (t) { t.stop(); });
+      log('已释放音轨');
+    }).catch(function (e) {
+      log('✗ 麦克风失败: ' + e.name + ' - ' + e.message);
+    });
+  });
+
+  document.getElementById('file').addEventListener('click', function () {
+    log('开始测试文件选择…');
+    var input = document.createElement('input');
+    input.type = 'file';
+    input.style.position = 'fixed';
+    input.style.left = '-9999px';
+    document.body.appendChild(input);
+    var changed = false;
+    input.addEventListener('change', function () {
+      changed = true;
+      log('✓ 文件选择成功: ' + (input.files && input.files[0] ? input.files[0].name : '(空)'));
+    });
+    try { input.click(); } catch (e) { log('✗ input.click 抛错: ' + e.name); }
+    setTimeout(function () {
+      if (!changed) log('? 8 秒内未收到 change（可能没弹出选择器，或用户取消）');
+      input.remove();
+    }, 8000);
+  });
+
+  /* ---------- iframe 探针 ---------- */
+  var listener = null;
+  var probeBox = document.createElement('div');
+  probeBox.style.cssText = 'height:45vh;border:1px solid #262d37;border-radius:10px;margin-top:10px;background:#fff;overflow:hidden';
+  document.querySelector('#probe').closest('.card').appendChild(probeBox);
+
+  function cleanupProbe() {
+    if (listener) { window.removeEventListener('message', listener); listener = null; }
+    probeBox.innerHTML = '';
+  }
+
+  document.getElementById('probe').addEventListener('click', function () {
+    cleanupProbe();
+    var src = (document.getElementById('src').value || '').trim();
+    if (!src) { log('✗ 请先填写 iframe 地址'); return; }
+    log('加载探针 iframe: ' + src);
+    var iframe = document.createElement('iframe');
+    iframe.setAttribute('allow', 'microphone; clipboard-write; camera; autoplay');
+    iframe.style.cssText = 'width:100%;height:100%;border:0';
+    var loadedAt = 0;
+    iframe.onload = function () { loadedAt = Date.now(); log('iframe onload'); };
+    iframe.onerror = function () { log('✗ iframe onerror'); };
+
+    var msgCount = 0;
+    var origins = {};
+    listener = function (ev) {
+      msgCount++;
+      var o = ev.origin || '(null)';
+      origins[o] = (origins[o] || 0) + 1;
+      var brief = '';
+      try {
+        brief = typeof ev.data === 'string' ? ev.data.slice(0, 120) : JSON.stringify(ev.data).slice(0, 160);
+      } catch (e) { brief = String(ev.data); }
+      if (msgCount <= 12) log('MSG[' + msgCount + '] from ' + o + ' :: ' + brief);
+    };
+    window.addEventListener('message', listener);
+
+    probeBox.appendChild(iframe);
+    iframe.src = src;
+
+    setTimeout(function () {
+      log('探针小结: onload=' + (loadedAt ? '是' : '否') + '，message 数=' + msgCount +
+        (msgCount ? '，来源=' + JSON.stringify(origins) : ''));
+      if (!msgCount) log('⚠ 无 message：可能是跨域鉴权失败、握手未发生，或被 X-Frame-Options/CSP 拒绝');
+    }, 15000);
+  });
+
+  document.getElementById('clearProbe').addEventListener('click', cleanupProbe);
+
+  /* ---------- 结论 ---------- */
+  setTimeout(function () {
+    var v = [];
+    if (flags.cookieErr) v.push('Cookie 读写抛异常 → 高度怀疑 sandbox 缺少 allow-same-origin（H1）。');
+    if (flags.lsFail) v.push('localStorage 不可用 → 第三方存储被拦（H3），匿名会话会反复重建。');
+    if (flags.originNull) v.push('origin = null → srcdoc/blob/sandbox 导致，域名白名单与 parentOrigin 校验必失败（H4）。');
+    if (flags.nested) v.push('当前在多层 iframe 内 → 第三方上下文更深，优先按 §4.4 做 E1/E2 对照。');
+    if (!flags.cookieErr && !flags.lsFail && !flags.originNull) {
+      v.push('Cookie/Storage 基础能力正常。若仍 loading，重点查：域名白名单、微信 OAuth 跳转链、接口 401/302、iframe 是否被 CSP/XFO 拒。');
+    }
+    if (isWeChat && isHarmony) v.push('华为/鸿蒙环境：务必与 iPhone、Android 分别对比，内核策略不同。');
+    setVerdict(v.join('\n'));
+    log('检测完成。点“复制报告”把日志发回。');
+  }, 2500);
+
+  /* ---------- 复制 ---------- */
+  document.getElementById('copy').addEventListener('click', function () {
+    var text = '=== 微信内嵌诊断报告 ===\n' + lines.join('\n');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { log('✓ 已复制'); })
+        .catch(function () { fallbackCopy(text); });
+    } else { fallbackCopy(text); }
+  });
+
+  function fallbackCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); log('✓ 已复制(fallback)'); } catch (e) { log('✗ 复制失败，请手动选择日志'); }
+    ta.remove();
+  }
+
+  document.getElementById('reload').addEventListener('click', function () { location.reload(); });
+
+  var qsSrc = new URLSearchParams(location.search).get('src');
+  if (qsSrc) document.getElementById('src').value = qsSrc;
+
+  log('诊断开始');
+  log('UA: ' + ua);
+})();
+</script>
+</body>
+</html>
